@@ -4,6 +4,12 @@ Monorepo: **React (Vite + TypeScript)** frontend and **Node.js (Express)** backe
 
 **Repository:** [github.com/TheSamarthMehta/Expense-Management-System](https://github.com/TheSamarthMehta/Expense-Management-System)
 
+## Preview
+
+Sign-in experience and product overview (captured from the Vite dev server at `/login`):
+
+![Expense Management System — sign in and landing overview](./docs/app-screenshot.png)
+
 ## Prerequisites
 
 - Node.js 20+
