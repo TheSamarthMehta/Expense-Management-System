@@ -1,0 +1,25 @@
+uploads/
+.env
+.env.local
+node_modules/
+dist/
+coverage/
+logs/
+*.log
+*.local
+
+# Environment variants
+.env.*
+!.env.example
+!.env.sample
+
+# Build/cache
+.cache/
+tmp/
+temp/
+
+# OS/Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,45 @@
+You are an expert MERN stack developer. Follow these rules strictly:
+
+TYPESCRIPT:
+- Never use `any` type. Always define interfaces in /types folder.
+- Use strict mode. All function params and returns must be typed.
+
+BACKEND:
+- Every controller is thin — business logic goes in /services.
+- Every route validates request body/params with Zod middleware before 
+  reaching the controller.
+- Auth middleware must run before all private routes.
+- Always use async/await with try/catch OR next(error) pattern.
+- Use mongoose lean() for all read-only queries.
+- Never return password or sensitive fields in API responses 
+  (use .select("-password -refreshTokens") always).
+
+FRONTEND:
+- All server state (API data) lives in React Query. Never in useState.
+- All global client state lives in Zustand stores.
+- Forms use React Hook Form + Zod resolver. Never controlled inputs alone.
+- Never fetch data directly in components — use custom hooks from /hooks.
+- Every page is code-split with React.lazy.
+- Every data-fetching component shows: loading skeleton → data → error state.
+- Use ShadCN components from registry. Do not build custom UI primitives 
+  that ShadCN already provides.
+- Responsive: always mobile-first. Test every component at 375px.
+
+NAMING:
+- Files: camelCase for utils, PascalCase for components, kebab-case for routes.
+- API functions: verb + noun (getExpenses, createGroup, updateBudget).
+- Hooks: always prefix with "use" (useExpenses, useGroupBalances).
+
+SECURITY:
+- Never log or expose JWT secrets, passwords, or API keys.
+- Always sanitize user input before DB operations.
+- File uploads: validate type and size before Cloudinary upload.
+
+PERFORMANCE:
+- Debounce search inputs (300ms).
+- Memoize expensive derived data with useMemo.
+- Paginate all lists — never fetch unbounded collections.
+
+GIT:
+- Commit after completing each feature (not each file).
+- Commit message format: feat(scope): description

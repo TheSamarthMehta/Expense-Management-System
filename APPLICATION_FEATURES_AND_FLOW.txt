@@ -1,0 +1,334 @@
+================================================================================
+  EXPENSE MANAGEMENT SYSTEM (EMS)
+  APPLICATION FEATURES & END-TO-END FLOW
+  Generated reference document (codebase-derived)
+================================================================================
+
+PRODUCT OVERVIEW
+--------------------------------------------------------------------------------
+The application ("Expense Management" per frontend constants) is a MERN-style
+expense tracker: users authenticate, complete a short profile gate, then manage
+personal income/expenses, budgets, CSV exports/reports, and social groups for
+shared group expenses with friends. The frontend is a React (Vite) SPA; the
+backend is Express + MongoDB with JWT/cookie-based sessions and optional
+Firebase for OAuth and email OTP flows.
+
+
+================================================================================
+SECTION A — HIGH-LEVEL USER JOURNEY (APPLICATION FLOW)
+================================================================================
+
+A1. Entry & routing
+--------------------------------------------------------------------------------
+- Unknown paths redirect to /auth (login experience).
+- Public routes: /auth, /login, /register, /terms, /auth/callback,
+  /verify-email-code.
+- Authenticated shell: routes wrapped in ProtectedLayout (sidebar on desktop,
+  header with user menu) for /complete-profile, /dashboard, /expenses, /groups,
+  /groups/:groupId, /budget, /reports, /settings.
+- Root "/" redirects to "/dashboard" when inside the protected shell.
+
+A2. Authentication flow (happy path variants)
+--------------------------------------------------------------------------------
+(1) Email + password (traditional JWT)
+    User opens Login or Register → submits credentials → backend issues tokens;
+    frontend stores access token (Zustand) and uses httpOnly refresh via cookies
+    where applicable → session loaded via GET /auth/me.
+
+(2) Google sign-in (Firebase)
+    User triggers Google OAuth in AuthPage → Firebase session → backend
+    POST /auth/firebase-session or /auth/firebase-signup exchanges Firebase ID
+    token for app user + JWT → session established.
+
+(3) Email OTP (Firebase-backed, for non-OAuth email paths)
+    After Firebase email/password or similar flows that require verification,
+    user may be routed to /verify-email-code → OTP send/verify APIs
+    (/auth/email-otp/send, /auth/email-otp/verify) → local email verification
+    gate state updated → protected routes allowed.
+
+(4) OAuth callback handoff
+    /auth/callback?token=... receives a short-lived access JWT in the query,
+    stores it, fetches profile, marks email OTP verified for email users where
+    applicable, then routes to /dashboard or /complete-profile.
+
+A3. Post-login gates (order enforced in ProtectedLayout)
+--------------------------------------------------------------------------------
+1) Session must exist; otherwise redirect to /auth.
+2) If the user signed in with Firebase Google/Apple OAuth, email OTP gate is
+   treated as satisfied automatically.
+3) If the user has email but is not OAuth, they must pass the email OTP
+   verification gate → otherwise redirect to /verify-email-code.
+4) If user.isProfileComplete is false, force /complete-profile until saved.
+5) Then render AppLayout + child page (Dashboard, etc.).
+
+A4. Typical daily usage loop
+--------------------------------------------------------------------------------
+User lands on Dashboard (period presets, charts, insights cards) → reviews or
+loads sample data (dev/demo) → opens Expenses for paginated personal list →
+opens Budget to set monthly category limits and track progress → opens Reports
+to filter aggregates and download CSV → opens Groups to manage friends and
+shared groups → opens Group detail to add members (friends) and log group
+expenses → adjusts profile/currency/timezone in Settings → logs out (Firebase
+sign-out OR backend logout + token clear).
+
+
+================================================================================
+SECTION B — FRONTEND FEATURES (BY SCREEN)
+================================================================================
+
+B1. Auth surfaces (/auth, /login, /register) — AuthPage
+--------------------------------------------------------------------------------
+- Tabbed Sign in / Sign up with animated marketing-style layout.
+- Sign in: email + password with client-side Zod validation.
+- Sign up: name, email, password strength rules (length, uppercase, number,
+  special character), confirm password, mandatory terms acceptance checkbox.
+- Terms acceptance integrates with local storage / cross-tab sync so returning
+  users remember acceptance.
+- Google OAuth: sign-in with popup; hooks into Firebase and backend session
+  exchange; handles "account not found" style errors by nudging user to Sign Up.
+- Password visibility toggles; password strength meter on registration.
+- Navigation after successful auth toward dashboard or profile completion
+  depending on server user state.
+
+B2. Terms of Service (/terms)
+--------------------------------------------------------------------------------
+- Standalone legal/terms page linked from registration flow.
+
+B3. Verify email code (/verify-email-code)
+--------------------------------------------------------------------------------
+- Dedicated OTP UI (6-digit), resend, Firebase ID token usage, backend OTP
+  send/verify, toast feedback.
+- Syncs verification state in sessionStorage-backed helpers (emailGate) so
+  ProtectedLayout can allow access after verification.
+
+B4. Complete profile (/complete-profile)
+--------------------------------------------------------------------------------
+- React Hook Form + Zod: display name, currency, timezone, language.
+- PATCH /auth/me with isProfileComplete: true on submit → cache session in React
+  Query → redirect to /dashboard.
+
+B5. App shell — AppLayout
+--------------------------------------------------------------------------------
+- Primary navigation: Dashboard, Expenses, Groups, Budget, Reports, Settings.
+- Responsive: full sidebar on md+; compact header on small screens.
+- User dropdown: Settings shortcut, Log out.
+- Logout: if Firebase session active, Firebase sign-out; else POST logout,
+  clear access token, clear email OTP local state, invalidate session query,
+  navigate to /login.
+
+B6. Dashboard (/dashboard)
+--------------------------------------------------------------------------------
+- React Query: useDashboard with preset (month | 30d | year) and configurable
+  timeline length (14–90 days) for merged daily income vs personal expense chart.
+- Summary cards: income total, expense total, net cash flow, savings rate,
+  period-over-period percent change, transaction counts.
+- "Top category" quick insight card.
+- Secondary insights: average daily personal spend; largest single personal
+  expense in range with category + date.
+- Charts (Recharts): daily cash flow line chart; category donut; 6-month bar
+  comparison of income vs expenses.
+- Category leaderboard list with progress bars when data exists.
+- Optional "Load sample data" control (visible in dev or when
+  VITE_SHOW_DEMO_SEED=true): calls POST /dashboard/seed-demo and invalidates
+  dashboard queries.
+
+B7. Expenses (/expenses)
+--------------------------------------------------------------------------------
+- Paginated personal expense table (page size 20 in current UI) via useExpenses.
+- Columns: date, title, category, amount (formatted with user currency).
+- Loading skeleton and error alert states.
+- UI placeholder: "Add expense (next)" button is disabled — personal expense
+  creation is not wired in this page yet (backend supports add/update/delete).
+
+B8. Budget (/budget)
+--------------------------------------------------------------------------------
+- Month navigator (year/month) driving budget list + summary for that calendar
+  month.
+- Shows per-category limits, notes, spent amounts, progress bars from summary
+  API vs personal expenses.
+- Create / edit / delete budget rows via dialogs; optimistic toasts; React Query
+  invalidation for budgets + summary.
+
+B9. Reports (/reports)
+--------------------------------------------------------------------------------
+- Filters: transaction type (all | expense | income), optional date from/to,
+  optional expense category.
+- Summary card area fed by useReportsSummary (GET /reports/summary).
+- CSV export button → downloadTransactionsCsv (GET /export/transactions) with
+  same filter parameters.
+
+B10. Groups (/groups)
+--------------------------------------------------------------------------------
+- Lists user's groups (cards + link to detail).
+- Create group dialog (name + description) → POST /social/groups.
+- Friends panel: list accepted friends.
+- Friend requests: list incoming pending requests with Accept / Reject actions.
+- Send friend request by target email → POST /social/friends/request.
+
+B11. Group detail (/groups/:groupId)
+--------------------------------------------------------------------------------
+- Loads group metadata and members; shows roles (admin vs member).
+- Admin-only: add member dialog — pick from friends not already in group.
+- Any member: add group expense dialog (title, amount, category, description,
+  date) → creates scoped group expense visible to all members.
+- Leave group action → removes membership and returns to list.
+- Table of group expenses with payer display name when populated.
+
+B12. Settings (/settings)
+--------------------------------------------------------------------------------
+- Same profile fields as complete-profile plus optional avatar URL.
+- PATCH /auth/me on save; updates React Query session cache.
+
+
+================================================================================
+SECTION C — BACKEND & API CAPABILITIES (REST, /api/v1)
+================================================================================
+
+C1. Platform & security
+--------------------------------------------------------------------------------
+- GET /health — service health check.
+- Helmet security headers; CORS with credentials; JSON body limit; cookie parser.
+- Production: trust proxy for secure cookies; CLIENT_URL(S) allowlist.
+- Rate limiting: stricter authLimiter on auth endpoints; apiLimiter on private
+  routes after requireAuth.
+
+C2. Authentication & session
+--------------------------------------------------------------------------------
+- POST /auth/register, /auth/login — validated bodies; issues tokens.
+- POST /auth/refresh-token — refresh rotation / cookie pattern as implemented.
+- POST /auth/logout.
+- POST /auth/email-otp/send, /auth/email-otp/verify — email verification support.
+- POST /auth/firebase-session, /auth/firebase-signup — Firebase ID token exchange.
+- Private: GET /auth/me, PATCH /auth/me — profile reads/updates; sensitive
+  fields excluded from responses per backend conventions.
+
+C3. Dashboard & demo data
+--------------------------------------------------------------------------------
+- GET /dashboard — aggregates: presets, summaries, timelines, category breakdowns,
+  monthly comparison, derived "insights" objects for averages and largest txn.
+- POST /dashboard/seed-demo — replaces prior demo-tagged rows and inserts
+  realistic sample personal expenses + incomes for the authenticated user.
+
+C4. Personal transactions
+--------------------------------------------------------------------------------
+- Expenses: POST /add-expense, GET /get-expenses, PATCH /expense/:id,
+  DELETE /delete-expense/:id — personal scope expenses in Mongo models.
+- Income: POST /add-income, GET /get-incomes, PATCH /income/:id,
+  DELETE /delete-income/:id.
+- Import helper: POST /import/payment-expenses — bulk import path for payment-app
+  style expenses (used for integrations / CSV-like ingestion as implemented).
+
+C5. Budgets
+--------------------------------------------------------------------------------
+- GET /budgets — list by period parameters as controller defines.
+- POST /budgets — create.
+- PATCH /budgets/:id — update.
+- DELETE /budgets/:id — delete.
+- GET /budgets/summary — spend vs limits for UI progress.
+
+C6. Reporting & export
+--------------------------------------------------------------------------------
+- GET /reports/summary — filtered aggregates for UI reports page.
+- GET /export/transactions — CSV download including type, title, amount,
+  category, date, description, paymentApp, externalRef, createdAt.
+
+C7. Insights (API-first; no dedicated UI page in frontend at time of writing)
+--------------------------------------------------------------------------------
+- GET /insights/probability — Monte Carlo / statistical style forward-looking
+  insight using configurable horizonDays, lookbackDays, optional budget cap;
+  blends personal expense and income history.
+- GET /insights/anomalies — z-score based outlier expenses per category over a
+  lookback window; tunable zThreshold and limit.
+
+C8. Social: friends & groups (active router: routes/transactions.js)
+--------------------------------------------------------------------------------
+- Friends: GET /social/friends; GET /social/friends/requests/incoming;
+  POST /social/friends/request { targetEmail };
+  POST /social/friends/requests/:friendshipId/accept|reject.
+- Groups: POST /social/groups; GET /social/groups; GET /social/groups/:groupId;
+  GET /social/groups/:groupId/expenses;
+  POST /social/groups/:groupId/members (add friend to group);
+  DELETE /social/groups/:groupId/members/me (leave group).
+
+C9. Alternate group router (present in repo, not mounted in app.js)
+--------------------------------------------------------------------------------
+- File backend/routes/groupRoutes.js defines additional REST shapes (invite,
+  balances, etc.) with a different auth middleware import path. The running
+  Express app currently mounts only ./routes/transactions — so those alternate
+  endpoints are not served unless wired in. Documented here because the code
+  exists as a partial parallel implementation.
+
+
+================================================================================
+SECTION D — DATA & DOMAIN CONCEPTS
+================================================================================
+
+D1. Expense scope
+--------------------------------------------------------------------------------
+- Personal dashboard math uses expenses with scope "personal".
+- Group expenses are associated with a group and appear in group views; models
+  support distinguishing scopes for aggregation.
+
+D2. Categories
+--------------------------------------------------------------------------------
+- Shared taxonomy in frontend constants (food_dining, transportation, shopping,
+  entertainment, health, education, housing, utilities, travel, personal_care,
+  insurance, investments, gifts, business, salary, freelance, other) with emoji
+  labels for UI.
+
+D3. User preferences
+--------------------------------------------------------------------------------
+- Currency, timezone, and language flow through profile PATCH and drive formatting
+  (e.g., formatCurrency) across pages.
+
+D4. External references
+--------------------------------------------------------------------------------
+- Expenses may carry paymentApp and externalRef (used for imports and demo seed
+  de-duplication / cleanup).
+
+
+================================================================================
+SECTION E — FRONTEND ARCHITECTURE NOTES (HOW FEATURES CONNECT)
+================================================================================
+
+E1. State management
+--------------------------------------------------------------------------------
+- Server state: TanStack React Query (session, dashboard, lists, mutations).
+- Client auth token: Zustand authStore + axios api client interceptors as wired.
+- Firebase Auth context for OAuth user + token retrieval paths.
+
+E2. Networking
+--------------------------------------------------------------------------------
+- API base URL from VITE_API_URL with dev LAN hostname substitution; default
+  falls back to same host:5000/api/v1.
+
+E3. UX patterns
+--------------------------------------------------------------------------------
+- Code-split pages via React.lazy in App.tsx with Suspense skeleton fallback.
+- ShadCN UI primitives (cards, dialogs, tables, selects, etc.).
+- Toasts (sonner) for mutation feedback.
+
+
+================================================================================
+SECTION F — GAPS / PLANNED VS IMPLEMENTED (FOR ACCURATE EXPECTATIONS)
+================================================================================
+
+F1. Personal "Add expense" from UI
+--------------------------------------------------------------------------------
+- Expenses page shows disabled "Add expense (next)" — CRUD exists on API but the
+  interactive form for personal expenses is not completed on this page.
+
+F2. Probability & anomaly insights UI
+--------------------------------------------------------------------------------
+- Backend endpoints exist; frontend does not yet call them (no hooks/pages
+  found referencing /insights/probability or /insights/anomalies).
+
+F3. Alternate groupRoutes module
+--------------------------------------------------------------------------------
+- Not mounted in app.js; feature set there (invites, balances) is not part of
+  the live API unless integrated later.
+
+
+================================================================================
+END OF DOCUMENT
+================================================================================
